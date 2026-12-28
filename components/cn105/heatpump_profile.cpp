@@ -575,6 +575,21 @@ void HeatPumpProfile::control_mode() {
 }
 
 bool HeatPumpProfile::process_temperature_change(const esphome::climate::ClimateCall& call) {
+    // controlDelegate has already applied any mode in this same call.
+    if (hp_.use_reported_temperature_limits_ &&
+        (hp_.mode == climate::CLIMATE_MODE_HEAT || hp_.mode == climate::CLIMATE_MODE_COOL)) {
+        const auto requested = call.get_target_temperature();
+        if (!requested && !call.get_mode()) return false;
+        const auto traits = hp_.get_traits();
+        const auto target = HeatPumpProtocol::limit_setpoint(
+            hp_.setpoint_ranges_, hp_.mode, requested.value_or(hp_.getTargetTemperature()),
+            !requested, use_temperature_encoding_b_, traits.get_visual_min_temperature(),
+            traits.get_visual_max_temperature());
+        if (!target) return false;
+        hp_.setTargetTemperature(*target);
+        this->control_temperature();
+        return true;
+    }
     // Vérifier si une température est fournie selon les traits
     // En modes AUTO/DRY, accepter aussi target_temperature même en dual setpoint
     bool tempHasValue = (call.get_target_temperature_low().has_value() ||

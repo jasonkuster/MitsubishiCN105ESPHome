@@ -170,3 +170,39 @@ TEST(CalculateTempTest, A24na_InRangeUnchanged) {
 TEST(CalculateTempTest, A24na_NaN_Passthrough) {
     EXPECT_TRUE(std::isnan(HeatPumpProtocol::calculate_temperature_setting(NAN, false, true)));
 }
+
+namespace {
+using namespace esphome::climate;
+using esphome::cn105::SetpointRanges;
+constexpr SetpointRanges ranges{{166, 188}, {148, 184}, {}};  // Cool 19..30, Heat 10..28
+
+TEST(ReportedLimits, ClampsOnlyTheSelectedMode) {
+    for (int i = 16; i <= 64; ++i) {
+        const float value = i * 0.5f;
+        EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, value, false, true, 10, 31),
+                  std::clamp(value, 10.0f, 28.0f));
+        EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, value, false, true, 10, 31),
+                  std::clamp(value, 19.0f, 30.0f));
+    }
+}
+
+TEST(ReportedLimits, OnlyAddsATargetWhenModeChangeRequiresIt) {
+    EXPECT_FALSE(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 21, true, true, 10, 31));
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, 10, true, true, 10, 31), 19);
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 30, true, true, 10, 31), 28);
+    EXPECT_FALSE(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, NAN, true, true, 10, 31));
+}
+
+TEST(ReportedLimits, MissingLimitsPreserveExistingBehavior) {
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint({}, CLIMATE_MODE_COOL, 15, false, true, 10, 31), 15);
+    EXPECT_FALSE(HeatPumpProtocol::limit_setpoint({}, CLIMATE_MODE_COOL, 15, true, true, 10, 31));
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_DRY, 15, false, true, 10, 31), 15);
+}
+
+TEST(ReportedLimits, IntersectsVisualAndEncodingBounds) {
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 10, false, false, 10, 31), 16);
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 10, false, true, 17.2f, 27), 17.5f);
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 30, false, false, 10, 25.5f), 25);
+    EXPECT_FALSE(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, 15, false, true, 10, 18));
+}
+}  // namespace

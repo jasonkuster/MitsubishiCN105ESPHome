@@ -3,6 +3,8 @@
 #include "cn105_types.h"
 #include "heatpumpFunctions.h"
 #include "localization.h"
+#include "setpoint_ranges.h"
+#include <algorithm>
 #include <cmath>
 #include "esphome/components/climate/climate_mode.h"
 
@@ -135,6 +137,26 @@ struct HeatPumpProtocol {
             packet[19] = wanted.circulator ? 1 : 0; packet[7] |= RUN_STATE_PACKET_2[3];
         }
     }
+    // Constrain single setpoints only. An absent result means no temperature
+    // field should be added to this command (mode/fan changes still proceed).
+    static std::optional<float> limit_setpoint(const SetpointRanges& ranges, climate::ClimateMode mode,
+                                               float value, bool mode_only, bool encoding_b,
+                                               float visual_min, float visual_max) {
+        if (!std::isfinite(value)) return std::nullopt;
+        const auto range = mode == climate::CLIMATE_MODE_HEAT ? ranges.heat :
+                           mode == climate::CLIMATE_MODE_COOL ? ranges.cool_dry : SetpointRange{};
+        if (!range.valid()) return mode_only ? std::nullopt : std::optional<float>(value);
+
+        // Encoding A only has whole degrees from 16 to 31. Round the
+        // intersection inward so quantizing the result cannot cross a bound.
+        const float scale = encoding_b ? 2.0f : 1.0f;
+        const float low = std::ceil(std::max({range.min_c(), visual_min, encoding_b ? 10.0f : 16.0f}) * scale);
+        const float high = std::floor(std::min({range.max_c(), visual_max, 31.0f}) * scale);
+        if (low > high) return std::nullopt;
+        if (mode_only && value * scale >= low && value * scale <= high) return std::nullopt;
+        return std::clamp(value * scale, low, high) / scale;
+    }
+
     static float calculate_temperature_setting(float setting, bool encoding_b, bool special_table = false) {
         if (special_table) {
             setting = std::round(2.0f * setting) / 2.0f;

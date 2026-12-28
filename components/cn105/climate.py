@@ -201,6 +201,7 @@ CONF_DEBOUNCE_DELAY = "debounce_delay"
 CONF_CONNECTION_BOOTSTRAP_DELAY = "connection_bootstrap_delay"
 CONF_WIFI_WAIT_TIMEOUT = "wifi_wait_timeout"
 CONF_INSTALLER_MODE = "installer_mode"
+CONF_USE_REPORTED_LIMITS = "use_reported_temperature_limits"
 CONF_LOSSNAY = "lossnay"
 
 LOSSNAY_CLIMATE_MODES = ["AUTO", "HEAT", "FAN_ONLY"]
@@ -667,6 +668,7 @@ CONFIG_SCHEMA = (
             # counted from boot. 0s = bypass WiFi wait, skip to grace delay.
             cv.Optional(CONF_WIFI_WAIT_TIMEOUT, default="120s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_INSTALLER_MODE, default=False): cv.boolean,
+            cv.Optional(CONF_USE_REPORTED_LIMITS, default=False): cv.boolean,
             cv.Optional(CONF_LOSSNAY, default=False): cv.boolean,
             cv.Optional(
                 CONF_HP_UP_TIME_CONNECTION_SENSOR
@@ -736,7 +738,21 @@ def validate_fan_speeds(config):
     return config
 
 
-CONFIG_SCHEMA = cv.All(CONFIG_SCHEMA, validate_lossnay_config, validate_fan_speeds)
+def validate_reported_limits(config):
+    if not config[CONF_USE_REPORTED_LIMITS]:
+        return config
+    if not config[CONF_INSTALLER_MODE]:
+        raise cv.Invalid("use_reported_temperature_limits requires installer_mode: true")
+    if config.get(CONF_SUPPORTS, {}).get(CONF_DUAL_SETPOINT):
+        raise cv.Invalid("use_reported_temperature_limits requires single setpoints")
+    if config[CONF_MSZ_A24NA_SETPOINT_TABLE] or str(config[CONF_FAHRENHEIT_SUPPORT_MODE]) not in (
+        "disabled", "false", "0"
+    ):
+        raise cv.Invalid("use_reported_temperature_limits requires standard Celsius encoding")
+    return config
+
+
+CONFIG_SCHEMA = cv.All(CONFIG_SCHEMA, validate_lossnay_config, validate_fan_speeds, validate_reported_limits)
 
 
 @coroutine
@@ -746,6 +762,8 @@ def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID], uart_var, config[CONF_LOSSNAY])
 
     cg.add(var.set_installer_mode(config[CONF_INSTALLER_MODE]))
+    if config[CONF_USE_REPORTED_LIMITS]:
+        cg.add(var.set_use_reported_temperature_limits(True))
     cg.add(var.set_power_unit_is_btu(config[CONF_POWER_UNIT_IS_BTU]))
     cg.add(var.set_restore_state_after_functions(config[CONF_RESTORE_STATE_AFTER_FUNCTIONS]))
 

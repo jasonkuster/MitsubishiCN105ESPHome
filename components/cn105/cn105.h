@@ -303,6 +303,7 @@ namespace esphome {
         void set_wifi_wait_timeout(uint32_t timeout_ms) { this->wifi_wait_timeout_ms_ = timeout_ms; }
 
         // Installer mode: uses an extended CONNECT handshake (0x5B) after the standard one (0x5A)
+        void set_use_reported_temperature_limits(bool enabled) { this->use_reported_temperature_limits_ = enabled; }
         void set_installer_mode(bool mode) {
             this->handshake_.set_installer_mode(mode && this->profile_->supports(cn105::ProfileFeature::INSTALLER_MODE));
         }
@@ -692,6 +693,7 @@ namespace esphome {
         bool pac_functions_changed_ = false;
         uint8_t pac_unanswered_forward_count_ = 0;
         cn105::SetpointRanges setpoint_ranges_{};
+        bool use_reported_temperature_limits_ = false;
         static constexpr uint8_t INSTALLER_CONNECT_REPLY_MAX_LEN = 32;
         uint8_t installer_connect_reply_[INSTALLER_CONNECT_REPLY_MAX_LEN] = {};
         uint8_t installer_connect_reply_len_ = 0;

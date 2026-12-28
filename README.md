@@ -265,7 +265,22 @@ Handshake replies that do not answer the pending CONNECT (a `0x7A` after `0x5B`,
 If an accepted installer reply contains extended setpoint ranges, the component logs the
 reported Cool/Dry, Heat and Auto limits in °C at `CN105_CONN: DEBUG`. Missing or invalid
 pairs are skipped independently. This diagnostic sends no additional requests and
-does not change the thermostat limits.
+does not change the thermostat limits by default.
+
+To constrain single Heat and Cool targets to the ranges reported by your unit,
+set `use_reported_temperature_limits: true` alongside `installer_mode: true` on
+the CN105 climate component. This option is off by default. It does not enable
+installer mode for you. It requires single setpoints, standard Celsius encoding
+and the normal setpoint table. Home Assistant can still display Fahrenheit.
+
+The driver intersects each reported range with the configured visual limits
+and the encoding's limits. Set `visual.min_temperature` and
+`visual.max_temperature` to cover both modes if the defaults are too narrow.
+The thermostat still advertises one shared range. A mode switch sends a new
+target only if the retained value is outside the new bounds or a target was
+explicitly requested. If the bounds do not overlap, the temperature field is
+omitted. When no valid range is reported for a mode, the existing encoding
+rules apply. Auto, Dry and fan commands keep their existing behavior.
 
 > **Behaviour change for existing `installer_mode` users.** Earlier versions sent `0x5B` *instead of* `0x5A`, and went back to `0x5A` if the unit did not answer within 10 s. The component now always sends `0x5A` first and uses `0x5B` only as an upgrade, with a 5 s fallback. A unit that ignores `0x5B` therefore ends up on a working standard session without a reconnect. It is not yet documented which units need `0x5B` to follow `0x5A` rather than replace it. If `installer_mode` worked for you before and no longer does, please open an issue with your model and the `CN105_CONN` logs (set `CN105_CONN: DEBUG`).
 
