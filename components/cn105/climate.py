@@ -746,8 +746,8 @@ def validate_fan_speeds(config):
 def validate_reported_limits(config):
     if not config[CONF_USE_REPORTED_LIMITS]:
         return config
-    if not config[CONF_INSTALLER_MODE]:
-        raise cv.Invalid("use_reported_temperature_limits requires installer_mode: true")
+    if not (config[CONF_DISCOVER_CAPABILITIES] or config[CONF_INSTALLER_MODE]):
+        raise cv.Invalid("use_reported_temperature_limits requires discover_capabilities or installer_mode")
     if config.get(CONF_SUPPORTS, {}).get(CONF_DUAL_SETPOINT):
         raise cv.Invalid("use_reported_temperature_limits requires single setpoints")
     if config[CONF_MSZ_A24NA_SETPOINT_TABLE] or str(config[CONF_FAHRENHEIT_SUPPORT_MODE]) not in (

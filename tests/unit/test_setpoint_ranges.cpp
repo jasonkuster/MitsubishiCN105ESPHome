@@ -47,3 +47,30 @@ TEST_F(SetpointRangesTest, RejectsDisabledAndMalformedPairsIndependently) {
     EXPECT_FALSE(SetpointRanges::decode(data, 16).cool_dry.valid());
 }
 }  // namespace
+
+TEST_F(SetpointRangesTest, VisualRangeUsesOnlyEnabledModes) {
+    const auto r = SetpointRanges::decode(data, 16);
+    constexpr esphome::cn105::SetpointRange defaults{160, 180};
+    EXPECT_EQ(r.visual_range(true, true, defaults).min_c(), 10);
+    EXPECT_EQ(r.visual_range(true, true, defaults).max_c(), 30);
+    EXPECT_EQ(r.visual_range(false, true, defaults).min_c(), 19);
+    EXPECT_EQ(r.visual_range(true, false, defaults).max_c(), 28);
+    EXPECT_EQ(r.visual_range(false, false, defaults).min_c(), 16);
+}
+
+TEST_F(SetpointRangesTest, MissingModesFallBackIndependently) {
+    constexpr esphome::cn105::SetpointRange defaults{160, 180};
+    data[12] = 0;
+    const auto r = SetpointRanges::decode(data, 16);
+    EXPECT_EQ(r.visual_range(true, true, defaults).min_c(), 16);
+    EXPECT_EQ(r.visual_range(true, true, defaults).max_c(), 30);
+    EXPECT_EQ(SetpointRanges{}.visual_range(true, true, defaults).max_c(), 26);
+}
+
+TEST_F(SetpointRangesTest, VisualRangeDoesNotExceedEncoder) {
+    data[12] = 144;
+    data[11] = 192;
+    const auto r = SetpointRanges::decode(data, 16).visual_range(true, true, {160, 180});
+    EXPECT_EQ(r.min_c(), 10);
+    EXPECT_EQ(r.max_c(), 31);
+}

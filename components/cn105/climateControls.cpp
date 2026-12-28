@@ -198,7 +198,17 @@ void CN105Climate::updateAction() {
 
 climate::ClimateTraits CN105Climate::traits() {
     //ESP_LOGD(LOG_SETTINGS_TAG, "traits() called (dual: %d)", cn105_traits_requires_two_point(traits_));
-    return traits_;
+    if (!this->use_reported_temperature_limits_) return traits_;
+    // Derive from the current session on every query. Climate::get_traits()
+    // applies any explicit YAML visual overrides after this returns.
+    auto result = traits_;
+    const auto bounds = this->setpoint_ranges_.visual_range(
+        traits_.supports_mode(climate::CLIMATE_MODE_HEAT),
+        traits_.supports_mode(climate::CLIMATE_MODE_COOL),
+        {128 + 2 * ESPMHP_MIN_TEMPERATURE, 128 + 2 * ESPMHP_MAX_TEMPERATURE});
+    result.set_visual_min_temperature(bounds.min_c());
+    result.set_visual_max_temperature(bounds.max_c());
+    return result;
 }
 
 

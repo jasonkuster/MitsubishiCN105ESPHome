@@ -261,7 +261,6 @@ Recommended: start with `10s` and increase (e.g., `30s`) if you still miss early
 
 Handshake replies that do not answer the pending CONNECT (a `0x7A` after `0x5B`, a `0x7B` before `0x5B` is sent or after the fallback, any reply once connected) are logged and ignored. The option is ignored for protocol profiles that do not support the installer handshake.
 
-> [!NOTE]
 Set `discover_capabilities: true` on a heat pump to request identification after
 the standard connection. This is off by default. It uses the same 0x5B/C9 request,
 idle gap and timeout as `installer_mode`. Enabling both sends only one request.
@@ -273,21 +272,30 @@ When the unit reports extended limits, `CN105_CONN: DEBUG` logs the Cool/Dry,
 Heat and Auto ranges in °C. Missing or invalid pairs are skipped independently.
 Discovery alone does not change the thermostat limits.
 
-To constrain single Heat and Cool targets to the ranges reported by your unit,
-set `use_reported_temperature_limits: true` alongside `installer_mode: true` on
-the CN105 climate component. This option is off by default. It does not enable
-installer mode for you. It requires single setpoints, standard Celsius encoding
-and the normal setpoint table. Home Assistant can still display Fahrenheit.
+For single Heat and Cool targets, opt into both discovery and enforcement on
+your existing CN105 climate component:
 
-The driver intersects each reported range with the configured visual limits
-and the encoding's limits. Set `visual.min_temperature` and
-`visual.max_temperature` to cover both modes if the defaults are too narrow.
-The thermostat still advertises one shared range. A mode switch sends a new
-target only if the retained value is outside the new bounds or a target was
-explicitly requested. If the bounds do not overlap, the temperature field is
-omitted. When no valid range is reported for a mode, the existing encoding
-rules apply. Auto, Dry and fan commands keep their existing behavior.
+```yaml
+    discover_capabilities: true
+    use_reported_temperature_limits: true
+```
 
+If you already use `installer_mode: true`, only the second option is needed.
+Enforcement is off by default. It requires single setpoints, standard Celsius
+encoding and the normal setpoint table. Home Assistant can display Fahrenheit.
+
+The shared thermostat range covers the reported limits of the enabled Heat
+and Cool modes. Each missing mode falls back to the driver defaults. Explicit
+`visual` overrides still apply. Clients that fetch the range before identification
+finishes may need to reconnect to see the updated limits.
+
+For a valid reported range the driver intersects the active mode's bounds
+with the visual and encoding limits. A mode change alone adds a target only
+if the retained value is outside that intersection. If there is no overlap, the
+temperature field is omitted. With no valid pair for a mode, the existing
+encoding rules apply. Auto, Dry and fan commands keep their existing behavior.
+
+> [!NOTE]
 > **Behaviour change for existing `installer_mode` users.** Earlier versions sent `0x5B` *instead of* `0x5A`, and went back to `0x5A` if the unit did not answer within 10 s. The component now always sends `0x5A` first and uses `0x5B` only as an upgrade, with a 5 s fallback. A unit that ignores `0x5B` therefore ends up on a working standard session without a reconnect. It is not yet documented which units need `0x5B` to follow `0x5A` rather than replace it. If `installer_mode` worked for you before and no longer does, please open an issue with your model and the `CN105_CONN` logs (set `CN105_CONN: DEBUG`).
 
 `restore_state_after_functions` protects against units that power themselves off after a Function Settings read or write (`hardware_settings`, or the functions get/set buttons). When it is enabled, the component reads the unit's settings right before the access and remembers whether the unit was **on**. Right after the last functions packet, if the unit was on, it sends a power-on command: the access is assumed to have switched the unit off. A unit that was off is left off. Default is `false`; set it to `true` to enable. See [Restoring the unit state after a functions access](#restoring-the-unit-state-after-a-functions-access).

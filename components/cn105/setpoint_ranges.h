@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 
@@ -19,6 +20,23 @@ struct SetpointRanges {
     SetpointRange cool_dry;
     SetpointRange heat;
     SetpointRange automatic;
+
+    // ESPHome advertises one range, even for a unit with different limits
+    // in Heat and Cool. Keep the existing defaults for any missing mode.
+    SetpointRange visual_range(bool heating, bool cooling, SetpointRange defaults) const {
+        auto usable = [defaults](SetpointRange r) {
+            if (!r.valid()) return defaults;
+            // Bound the advertised range by the half-degree encoder.
+            r.lower = std::max<uint8_t>(r.lower, 128 + 2 * 10);
+            r.upper = std::min<uint8_t>(r.upper, 128 + 2 * 31);
+            return r.valid() ? r : defaults;
+        };
+        const auto h = usable(heat);
+        const auto c = usable(cool_dry);
+        if (!heating) return cooling ? c : defaults;
+        if (!cooling) return h;
+        return {std::min(h.lower, c.lower), std::max(h.upper, c.upper)};
+    }
 
     // Called only for an accepted installer reply. Do not infer capabilities
     // from the standard handshake or use one mode's bounds for another.
