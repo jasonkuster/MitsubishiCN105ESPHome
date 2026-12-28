@@ -303,6 +303,10 @@ namespace esphome {
         void set_wifi_wait_timeout(uint32_t timeout_ms) { this->wifi_wait_timeout_ms_ = timeout_ms; }
 
         // Installer mode: uses an extended CONNECT handshake (0x5B) after the standard one (0x5A)
+        void set_discover_capabilities(bool enabled) {
+            this->handshake_.set_discover_capabilities(enabled && this->profile_->supports(cn105::ProfileFeature::INSTALLER_MODE));
+        }
+        const cn105::SetpointRanges &get_setpoint_ranges() const { return this->setpoint_ranges_; }
         void set_installer_mode(bool mode) {
             this->handshake_.set_installer_mode(mode && this->profile_->supports(cn105::ProfileFeature::INSTALLER_MODE));
         }

@@ -112,6 +112,7 @@ enum class HandshakeEvent : uint8_t {
     SESSION_STARTED,       // 0x7A answered 0x5A: reset cached state
     INSTALLER_SKIPPED,     // installer_mode on, but the unit declined 0x5B earlier this boot
     INSTALLER_TIMEOUT,     // no 0x7B reply to 0x5B
+    IDENTIFIED,            // discovery only, no installer session for PAC
     INSTALLER_ACTIVE,      // 0x7B answered 0x5B: installer session established
     UNEXPECTED_STANDARD,   // stray 0x7A ignored (no 0x5A pending)
     UNEXPECTED_INSTALLER,  // stray 0x7B ignored (no 0x5B pending)
@@ -139,7 +140,10 @@ public:
 
     void set_installer_mode(bool on) { installer_mode_ = on; }
     HandshakePhase phase() const { return phase_; }
-    bool installer_session_active() const { return installer_session_active_; }
+    void set_discover_capabilities(bool on) { discover_capabilities_ = on; }
+    // Identification uses the same wire request. It must not opt a PAC
+    // controller into installer replies unless installer mode was requested.
+    bool installer_session_active() const { return installer_mode_ && installer_session_active_; }
     bool installer_declined() const { return installer_declined_; }
 
     /// CONNECT (0x5A) was just written: start a new attempt and wait for 0x7A.
@@ -159,13 +163,14 @@ public:
 
     /// A 0x7A frame accepted by the protocol profile arrived.
     void on_standard_reply() {
-        const auto decision = HandshakeProtocol::standard_reply(phase_, installer_mode_, installer_declined_);
+        const bool identify = installer_mode_ || discover_capabilities_;
+        const auto decision = HandshakeProtocol::standard_reply(phase_, identify, installer_declined_);
         if (!decision.begin_session) {
             emit_(HandshakeEvent::UNEXPECTED_STANDARD);
             return;
         }
         emit_(HandshakeEvent::SESSION_STARTED);
-        if (installer_mode_ && !decision.send_installer) emit_(HandshakeEvent::INSTALLER_SKIPPED);
+        if (identify && !decision.send_installer) emit_(HandshakeEvent::INSTALLER_SKIPPED);
         apply_(decision);
     }
 
@@ -176,7 +181,7 @@ public:
             emit_(HandshakeEvent::UNEXPECTED_INSTALLER);
             return;
         }
-        emit_(HandshakeEvent::INSTALLER_ACTIVE);
+        emit_(installer_mode_ ? HandshakeEvent::INSTALLER_ACTIVE : HandshakeEvent::IDENTIFIED);
         apply_(decision);
     }
 
@@ -224,6 +229,7 @@ private:
     }
 
     HandshakeHooks hooks_;
+    bool discover_capabilities_ = false;
     bool installer_mode_ = false;
     HandshakePhase phase_ = HandshakePhase::IDLE;
     bool installer_session_active_ = false;

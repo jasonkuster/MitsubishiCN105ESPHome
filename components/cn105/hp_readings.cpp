@@ -274,10 +274,10 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
         this->setpoint_ranges_ = {};
         break;
     case HandshakeEvent::INSTALLER_SKIPPED:
-        ESP_LOGI(LOG_CONN_TAG, "Skipping installer handshake (0x5B): the unit declined it earlier this boot.");
+        ESP_LOGI(LOG_CONN_TAG, "Skipping identification (0x5B): the unit declined it earlier this boot.");
         break;
     case HandshakeEvent::INSTALLER_TIMEOUT:
-        ESP_LOGW(LOG_CONN_TAG, "No reply to installer handshake (0x5B). Staying on the standard session until reboot.");
+        ESP_LOGW(LOG_CONN_TAG, "No reply to identification (0x5B). Staying on the standard session until reboot.");
         // Update lastResponseMs so we don't get a timeout and reconnect.
         this->lastResponseMs = CUSTOM_MILLIS;
         break;
@@ -286,6 +286,9 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
             this->profile_->name(),
             this->parser_.command());
         this->cacheInstallerConnectReply();
+        // Both paths use the same C9 reply. Only installer mode caches it for PAC.
+        [[fallthrough]];
+    case HandshakeEvent::IDENTIFIED:
         this->setpoint_ranges_ = cn105::SetpointRanges::decode(this->parser_.data(), this->parser_.data_length());
         {
             auto log_range = [](const char* mode, cn105::SetpointRange range) {
