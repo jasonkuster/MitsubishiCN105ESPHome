@@ -47,6 +47,7 @@ add_executable(cn105_tests
     test_vane_setpoint_persistence.cpp
     test_climate_action.cpp
     test_connect_handshake.cpp
+    test_setpoint_ranges.cpp
     test_bus_gate.cpp
     test_wanted_expiry.cpp
     test_auto_direction.cpp

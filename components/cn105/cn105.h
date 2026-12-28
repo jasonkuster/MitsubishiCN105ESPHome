@@ -31,6 +31,7 @@
 #include "info_request.h"
 #include "request_scheduler.h"
 #include "connect_handshake.h"
+#include "setpoint_ranges.h"
 #include "bus_gate.h"
 #include "functions_restore.h"
 #include "functions_sequence.h"
@@ -690,6 +691,7 @@ namespace esphome {
         // a controller function SET reached the heat pump; re-read functions on exit
         bool pac_functions_changed_ = false;
         uint8_t pac_unanswered_forward_count_ = 0;
+        cn105::SetpointRanges setpoint_ranges_{};
         static constexpr uint8_t INSTALLER_CONNECT_REPLY_MAX_LEN = 32;
         uint8_t installer_connect_reply_[INSTALLER_CONNECT_REPLY_MAX_LEN] = {};
         uint8_t installer_connect_reply_len_ = 0;

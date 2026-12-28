@@ -271,6 +271,7 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
         this->currentRunStates.resetSettings();
         this->scheduler_.reset_pending();
         this->profile_->reset();
+        this->setpoint_ranges_ = {};
         break;
     case HandshakeEvent::INSTALLER_SKIPPED:
         ESP_LOGI(LOG_CONN_TAG, "Skipping installer handshake (0x5B): the unit declined it earlier this boot.");
@@ -285,6 +286,16 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
             this->profile_->name(),
             this->parser_.command());
         this->cacheInstallerConnectReply();
+        this->setpoint_ranges_ = cn105::SetpointRanges::decode(this->parser_.data(), this->parser_.data_length());
+        {
+            auto log_range = [](const char* mode, cn105::SetpointRange range) {
+                if (range.valid())
+                    ESP_LOGD(LOG_CONN_TAG, "%s setpoint range: %.1f to %.1f C", mode, range.min_c(), range.max_c());
+            };
+            log_range("Cool/Dry", this->setpoint_ranges_.cool_dry);
+            log_range("Heat", this->setpoint_ranges_.heat);
+            log_range("Auto", this->setpoint_ranges_.automatic);
+        }
         break;
     case HandshakeEvent::UNEXPECTED_STANDARD:
         ESP_LOGW(LOG_CONN_TAG, "Ignoring stray standard handshake reply (0x7A) from %s: no CONNECT (0x5A) pending", this->profile_->name());
