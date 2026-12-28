@@ -17,10 +17,10 @@ namespace esphome::cn105 {
 // Connection handshake decisions (pure, testable)
 // ════════════════════════════════════════════════════════════════
 //
-// Sequence: CONNECT 0x5A -> reply 0x7A. When installer_mode is on, the driver then
+// Sequence: CONNECT 0x5A -> reply 0x7A. When discovery or installer mode is on, the driver then
 // lets the line go idle for kInstallerSendGapMs, sends 0x5B and waits for 0x7B; if no
-// 0x7B arrives in time, a timeout falls back to the standard session and marks installer
-// mode as declined, so later reconnects skip 0x5B (ConnectHandshake keeps that flag for
+// 0x7B arrives in time, a timeout falls back to the standard session and marks identification
+// as declined, so later reconnects skip 0x5B (ConnectHandshake keeps that flag for
 // the life of the boot).
 // The unit only answers commands, so a reply is valid only while its request is
 // pending: 0x7A after 0x5A, 0x7B after 0x5B. Any other 0x7A/0x7B is stray and is
@@ -143,8 +143,8 @@ public:
     void set_discover_capabilities(bool on) { discover_capabilities_ = on; }
     // Identification uses the same wire request. It must not opt a PAC
     // controller into installer replies unless installer mode was requested.
-    bool installer_session_active() const { return installer_mode_ && installer_session_active_; }
-    bool installer_declined() const { return installer_declined_; }
+    bool installer_session_active() const { return installer_session_active_; }
+    bool installer_declined() const { return identification_declined_; }
 
     /// CONNECT (0x5A) was just written: start a new attempt and wait for 0x7A.
     void on_connect_sent() {
@@ -155,7 +155,7 @@ public:
         });
     }
 
-    /// The link was torn down. installer_declined survives: it lasts until reboot.
+    /// The link was torn down. The identification timeout survives: it lasts until reboot.
     void on_disconnect() {
         reset_connection_();
         hooks_.cancel_timeout(kFirstConnectTimer);
@@ -164,7 +164,7 @@ public:
     /// A 0x7A frame accepted by the protocol profile arrived.
     void on_standard_reply() {
         const bool identify = installer_mode_ || discover_capabilities_;
-        const auto decision = HandshakeProtocol::standard_reply(phase_, identify, installer_declined_);
+        const auto decision = HandshakeProtocol::standard_reply(phase_, identify, identification_declined_);
         if (!decision.begin_session) {
             emit_(HandshakeEvent::UNEXPECTED_STANDARD);
             return;
@@ -215,8 +215,8 @@ private:
     void apply_(const HandshakeProtocol::Decision& decision) {
         if (decision.begin_session) hooks_.cancel_timeout(kFirstConnectTimer);
         if (decision.cancel_installer_timeout) hooks_.cancel_timeout(kInstallerTimer);
-        if (decision.session_active) installer_session_active_ = true;
-        if (decision.decline_installer) installer_declined_ = true;
+        if (decision.session_active) installer_session_active_ = installer_mode_;
+        if (decision.decline_installer) identification_declined_ = true;
         if (decision.send_installer) schedule_installer_();
         if (decision.mark_connected) {
             phase_ = HandshakePhase::DONE;
@@ -233,7 +233,7 @@ private:
     bool installer_mode_ = false;
     HandshakePhase phase_ = HandshakePhase::IDLE;
     bool installer_session_active_ = false;
-    bool installer_declined_ = false;
+    bool identification_declined_ = false;
 };
 
 }  // namespace esphome::cn105

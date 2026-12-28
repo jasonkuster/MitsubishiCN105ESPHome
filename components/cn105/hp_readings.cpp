@@ -246,7 +246,7 @@ void CN105Climate::processCommand() {
             ESP_LOGW(LOG_CONN_TAG, "Ignoring unexpected handshake response for %s", this->profile_->name());
         }
         break;
-    case 0x7b:  // Installer handshake
+    case 0x7b:  // Identify response
         if (this->profile_->accepts_handshake(this->parser_.command(), this->parser_.raw()[3])) {
             this->handshake_.on_installer_reply();
         } else {
@@ -289,11 +289,17 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
         // Both paths use the same C9 reply. Only installer mode caches it for PAC.
         [[fallthrough]];
     case HandshakeEvent::IDENTIFIED:
+        if (!cn105::SetpointRanges::is_base_reply(this->parser_)) {
+            ESP_LOGD(LOG_CONN_TAG, "No ranges: unexpected identify header or subcommand");
+            break;
+        }
         this->setpoint_ranges_ = cn105::SetpointRanges::decode(this->parser_.data(), this->parser_.data_length());
         {
             auto log_range = [](const char* mode, cn105::SetpointRange range) {
                 if (range.valid())
                     ESP_LOGD(LOG_CONN_TAG, "%s setpoint range: %.1f to %.1f C", mode, range.min_c(), range.max_c());
+                else
+                    ESP_LOGD(LOG_CONN_TAG, "%s setpoint range unavailable (unsupported or invalid)", mode);
             };
             log_range("Cool/Dry", this->setpoint_ranges_.cool_dry);
             log_range("Heat", this->setpoint_ranges_.heat);

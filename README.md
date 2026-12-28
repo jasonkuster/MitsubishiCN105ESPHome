@@ -261,7 +261,6 @@ Recommended: start with `10s` and increase (e.g., `30s`) if you still miss early
 
 Handshake replies that do not answer the pending CONNECT (a `0x7A` after `0x5B`, a `0x7B` before `0x5B` is sent or after the fallback, any reply once connected) are logged and ignored. The option is ignored for protocol profiles that do not support the installer handshake.
 
-> [!NOTE]
 Set `discover_capabilities: true` on a heat pump to request identification after
 the standard connection. This is off by default. It uses the same 0x5B/C9 request,
 idle gap and timeout as `installer_mode`. Enabling both sends only one request.
@@ -270,9 +269,10 @@ write function settings. If the request times out, normal polling resumes and
 identification is skipped until reboot.
 
 When the unit reports extended limits, `CN105_CONN: DEBUG` logs the Cool/Dry,
-Heat and Auto ranges in °C. Missing or invalid pairs are skipped independently.
+Heat and Auto ranges in °C. Missing or invalid pairs are logged as unavailable.
 Discovery alone does not change the thermostat limits.
 
+> [!NOTE]
 > **Behaviour change for existing `installer_mode` users.** Earlier versions sent `0x5B` *instead of* `0x5A`, and went back to `0x5A` if the unit did not answer within 10 s. The component now always sends `0x5A` first and uses `0x5B` only as an upgrade, with a 5 s fallback. A unit that ignores `0x5B` therefore ends up on a working standard session without a reconnect. It is not yet documented which units need `0x5B` to follow `0x5A` rather than replace it. If `installer_mode` worked for you before and no longer does, please open an issue with your model and the `CN105_CONN` logs (set `CN105_CONN: DEBUG`).
 
 `restore_state_after_functions` protects against units that power themselves off after a Function Settings read or write (`hardware_settings`, or the functions get/set buttons). When it is enabled, the component reads the unit's settings right before the access and remembers whether the unit was **on**. Right after the last functions packet, if the unit was on, it sends a power-on command: the access is assumed to have switched the unit off. A unit that was off is left off. Default is `false`; set it to `true` to enable. See [Restoring the unit state after a functions access](#restoring-the-unit-state-after-a-functions-access).
