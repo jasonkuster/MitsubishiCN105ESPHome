@@ -262,10 +262,16 @@ Recommended: start with `10s` and increase (e.g., `30s`) if you still miss early
 Handshake replies that do not answer the pending CONNECT (a `0x7A` after `0x5B`, a `0x7B` before `0x5B` is sent or after the fallback, any reply once connected) are logged and ignored. The option is ignored for protocol profiles that do not support the installer handshake.
 
 > [!NOTE]
-If an accepted installer reply contains extended setpoint ranges, the component logs the
-reported Cool/Dry, Heat and Auto limits in °C at `CN105_CONN: DEBUG`. Missing or invalid
-pairs are skipped independently. This diagnostic sends no additional requests and
-does not change the thermostat limits by default.
+Set `discover_capabilities: true` on a heat pump to request identification after
+the standard connection. This is off by default. It uses the same 0x5B/C9 request,
+idle gap and timeout as `installer_mode`. Enabling both sends only one request.
+Discovery alone does not enable installer replies to a PAC controller or read or
+write function settings. If the request times out, normal polling resumes and
+identification is skipped until reboot.
+
+When the unit reports extended limits, `CN105_CONN: DEBUG` logs the Cool/Dry,
+Heat and Auto ranges in °C. Missing or invalid pairs are skipped independently.
+Discovery alone does not change the thermostat limits.
 
 To constrain single Heat and Cool targets to the ranges reported by your unit,
 set `use_reported_temperature_limits: true` alongside `installer_mode: true` on

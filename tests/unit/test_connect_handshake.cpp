@@ -832,3 +832,43 @@ TEST(HandshakeDecision, TimeoutConstants) {
     EXPECT_EQ(HandshakeProtocol::kInstallerConnectTimeoutMs, 5000u);
     EXPECT_EQ(HandshakeProtocol::kInstallerSendGapMs, 10u);
 }
+
+TEST(ConnectHandshake, DiscoveryDoesNotEnablePacInstallerReplies) {
+    HandshakeSim sim(false);
+    sim.hs.set_discover_capabilities(true);
+    sim.sendFirstConnectionPacket();
+    sim.onFrame(0x7a);
+    sim.advance(kInstallerSendGapMs);
+    EXPECT_EQ(sim.sent, (std::vector<uint8_t>{0x5A, 0x5B}));
+    sim.onFrame(0x7b);
+    EXPECT_TRUE(sim.connected());
+    EXPECT_FALSE(sim.hs.installer_session_active());
+    EXPECT_EQ(sim.events.back(), HandshakeEvent::IDENTIFIED);
+}
+
+TEST(ConnectHandshake, BothOptionsShareOneRequest) {
+    HandshakeSim sim(true);
+    sim.hs.set_discover_capabilities(true);
+    sim.sendFirstConnectionPacket();
+    sim.onFrame(0x7a);
+    sim.advance(kInstallerSendGapMs);
+    sim.onFrame(0x7b);
+    sim.advance(kInstallerFallbackMs);
+    EXPECT_EQ(sim.sent, (std::vector<uint8_t>{0x5A, 0x5B}));
+    EXPECT_TRUE(sim.hs.installer_session_active());
+}
+
+TEST(ConnectHandshake, DiscoveryTimeoutFallsBackAndSkipsNextAttempt) {
+    HandshakeSim sim(false);
+    sim.hs.set_discover_capabilities(true);
+    sim.sendFirstConnectionPacket();
+    sim.onFrame(0x7a);
+    sim.advance(kInstallerFallbackMs);
+    EXPECT_TRUE(sim.connected());
+    sim.onFrame(0x7b);
+    EXPECT_EQ(sim.events.back(), HandshakeEvent::UNEXPECTED_INSTALLER);
+    sim.sendFirstConnectionPacket();
+    sim.onFrame(0x7a);
+    EXPECT_TRUE(sim.connected());
+    EXPECT_EQ(sim.sent, (std::vector<uint8_t>{0x5A, 0x5B, 0x5A}));
+}

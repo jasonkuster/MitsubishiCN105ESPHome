@@ -200,6 +200,7 @@ CONF_REMOTE_TEMP_KEEPALIVE_INTERVAL = "remote_temperature_keepalive_interval"
 CONF_DEBOUNCE_DELAY = "debounce_delay"
 CONF_CONNECTION_BOOTSTRAP_DELAY = "connection_bootstrap_delay"
 CONF_WIFI_WAIT_TIMEOUT = "wifi_wait_timeout"
+CONF_DISCOVER_CAPABILITIES = "discover_capabilities"
 CONF_INSTALLER_MODE = "installer_mode"
 CONF_USE_REPORTED_LIMITS = "use_reported_temperature_limits"
 CONF_LOSSNAY = "lossnay"
@@ -579,6 +580,9 @@ def validate_lossnay_config(config):
             + ", ".join(unsupported_options)
         )
 
+    if config.get(CONF_DISCOVER_CAPABILITIES, False):
+        raise cv.Invalid("lossnay does not support discover_capabilities")
+
     if config.get(CONF_INSTALLER_MODE, False):
         raise cv.Invalid("lossnay does not support installer_mode")
 
@@ -667,6 +671,7 @@ CONFIG_SCHEMA = (
             # Longest wait for WiFi at boot before connecting to the heat pump anyway,
             # counted from boot. 0s = bypass WiFi wait, skip to grace delay.
             cv.Optional(CONF_WIFI_WAIT_TIMEOUT, default="120s"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_DISCOVER_CAPABILITIES, default=False): cv.boolean,
             cv.Optional(CONF_INSTALLER_MODE, default=False): cv.boolean,
             cv.Optional(CONF_USE_REPORTED_LIMITS, default=False): cv.boolean,
             cv.Optional(CONF_LOSSNAY, default=False): cv.boolean,
@@ -761,6 +766,8 @@ def to_code(config):
     uart_var = yield cg.get_variable(uart_id_object)
     var = cg.new_Pvariable(config[CONF_ID], uart_var, config[CONF_LOSSNAY])
 
+    if config[CONF_DISCOVER_CAPABILITIES]:
+        cg.add(var.set_discover_capabilities(True))
     cg.add(var.set_installer_mode(config[CONF_INSTALLER_MODE]))
     if config[CONF_USE_REPORTED_LIMITS]:
         cg.add(var.set_use_reported_temperature_limits(True))
