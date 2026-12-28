@@ -269,7 +269,7 @@ write function settings. If the request times out, normal polling resumes and
 identification is skipped until reboot.
 
 When the unit reports extended limits, `CN105_CONN: DEBUG` logs the Cool/Dry,
-Heat and Auto ranges in °C. Missing or invalid pairs are skipped independently.
+Heat and Auto ranges in °C. Missing or invalid pairs are logged as unavailable.
 Discovery alone does not change the thermostat limits.
 
 For single Heat and Cool targets, opt into both discovery and enforcement on

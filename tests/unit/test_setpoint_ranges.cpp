@@ -48,6 +48,26 @@ TEST_F(SetpointRangesTest, RejectsDisabledAndMalformedPairsIndependently) {
 }
 }  // namespace
 
+TEST_F(SetpointRangesTest, OnlyAcceptsHeatPumpBaseIdentifyHeaders) {
+    auto accepts = [&](uint8_t command, uint8_t profile, uint8_t version, uint8_t length) {
+        uint8_t bytes[22]{};
+        int n = cn105_protocol::build_frame(command, profile, data, length, bytes);
+        bytes[2] = version;
+        bytes[n - 1] = cn105_protocol::checksum(bytes, n - 1);
+        cn105_protocol::FrameParser frame;
+        for (int i = 0; i < n; ++i) frame.feed(bytes[i]);
+        EXPECT_TRUE(frame.checksum_valid());
+        return SetpointRanges::is_base_reply(frame);
+    };
+    EXPECT_TRUE(accepts(0x7B, 0x30, 1, 16));
+    EXPECT_FALSE(accepts(0x7B, 0x30, 1, 0));
+    EXPECT_FALSE(accepts(0x7B, 0x30, 2, 16));
+    EXPECT_FALSE(accepts(0x7B, 0x7A, 1, 16));
+    EXPECT_FALSE(accepts(0x62, 0x30, 1, 16));
+    data[0] = 0xCD;
+    EXPECT_FALSE(accepts(0x7B, 0x30, 1, 16));
+}
+
 TEST_F(SetpointRangesTest, VisualRangeUsesOnlyEnabledModes) {
     const auto r = SetpointRanges::decode(data, 16);
     constexpr esphome::cn105::SetpointRange defaults{160, 180};

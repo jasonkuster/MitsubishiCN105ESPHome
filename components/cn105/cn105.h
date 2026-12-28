@@ -302,8 +302,8 @@ namespace esphome {
         void set_connection_bootstrap_delay(uint32_t delay_ms) { this->conn_bootstrap_delay_ms_ = delay_ms; }
         void set_wifi_wait_timeout(uint32_t timeout_ms) { this->wifi_wait_timeout_ms_ = timeout_ms; }
 
-        // Installer mode: uses an extended CONNECT handshake (0x5B) after the standard one (0x5A)
         void set_use_reported_temperature_limits(bool enabled) { this->use_reported_temperature_limits_ = enabled; }
+        // Discovery and installer mode share one identify request (0x5B).
         void set_discover_capabilities(bool enabled) {
             this->handshake_.set_discover_capabilities(enabled && this->profile_->supports(cn105::ProfileFeature::INSTALLER_MODE));
         }
