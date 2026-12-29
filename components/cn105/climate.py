@@ -665,12 +665,12 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_DEBOUNCE_DELAY, default="100ms"): cv.All(
                 cv.update_interval
             ),
-            cv.Optional(CONF_CONNECTION_BOOTSTRAP_DELAY, default="10s"): cv.All(
+            cv.Optional(CONF_CONNECTION_BOOTSTRAP_DELAY): cv.All(
                 cv.update_interval
             ),
             # Longest wait for WiFi at boot before connecting to the heat pump anyway,
             # counted from boot. 0s = bypass WiFi wait, skip to grace delay.
-            cv.Optional(CONF_WIFI_WAIT_TIMEOUT, default="120s"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_WIFI_WAIT_TIMEOUT): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_DISCOVER_CAPABILITIES, default=False): cv.boolean,
             cv.Optional(CONF_INSTALLER_MODE, default=False): cv.boolean,
             cv.Optional(CONF_USE_REPORTED_LIMITS, default=False): cv.boolean,
@@ -744,6 +744,11 @@ def validate_fan_speeds(config):
 
 
 def validate_reported_limits(config):
+    # API clients can cache the first set of climate traits. Start identification
+    # early when using dynamic bounds, unless the user chose an explicit delay.
+    early = config[CONF_USE_REPORTED_LIMITS]
+    config.setdefault(CONF_CONNECTION_BOOTSTRAP_DELAY, cv.update_interval("0s" if early else "10s"))
+    config.setdefault(CONF_WIFI_WAIT_TIMEOUT, cv.positive_time_period_milliseconds("0s" if early else "120s"))
     if not config[CONF_USE_REPORTED_LIMITS]:
         return config
     if not (config[CONF_DISCOVER_CAPABILITIES] or config[CONF_INSTALLER_MODE]):

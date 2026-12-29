@@ -24,20 +24,29 @@ struct SetpointRanges {
     SetpointRange heat;
     SetpointRange automatic;
 
-    // ESPHome advertises one range, even for a unit with different limits
-    // in Heat and Cool. Keep the existing defaults for any missing mode.
-    SetpointRange visual_range(bool heating, bool cooling, SetpointRange defaults) const {
-        auto usable = [defaults](SetpointRange r) {
-            if (!r.valid()) return defaults;
-            // Bound the advertised range by the half-degree encoder.
-            r.lower = std::max<uint8_t>(r.lower, 128 + 2 * 10);
-            r.upper = std::min<uint8_t>(r.upper, 128 + 2 * 31);
-            return r.valid() ? r : defaults;
-        };
-        const auto h = usable(heat);
-        const auto c = usable(cool_dry);
-        if (!heating) return cooling ? c : defaults;
-        if (!cooling) return h;
+    static constexpr SetpointRange defaults() {
+        return {128 + 2 * ESPMHP_MIN_TEMPERATURE, 128 + 2 * ESPMHP_MAX_TEMPERATURE};
+    }
+
+    // Resolve each mode independently before taking the union for ESPHome.
+    // A missing pair must never inherit a wider range from the other mode.
+    static SetpointRange effective(SetpointRange r, bool encoding_b) {
+        if (!r.valid()) return defaults();
+        r.lower = std::max<uint8_t>(r.lower, 128 + 2 * (encoding_b ? 10 : 16));
+        r.upper = std::min<uint8_t>(r.upper, 128 + 2 * 31);
+        if (!encoding_b) {
+            // Whole degrees only. Round both endpoints toward the interior.
+            r.lower += r.lower % 2;
+            r.upper -= r.upper % 2;
+        }
+        return r;
+    }
+
+    SetpointRange visual_range(bool heating, bool cooling, bool encoding_b) const {
+        const auto h = effective(heat, encoding_b);
+        const auto c = effective(cool_dry, encoding_b);
+        if (!heating || !h.valid()) return cooling && c.valid() ? c : defaults();
+        if (!cooling || !c.valid()) return h;
         return {std::min(h.lower, c.lower), std::max(h.upper, c.upper)};
     }
 

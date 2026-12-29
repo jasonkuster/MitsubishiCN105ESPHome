@@ -698,6 +698,8 @@ namespace esphome {
         uint8_t pac_unanswered_forward_count_ = 0;
         cn105::SetpointRanges setpoint_ranges_{};
         bool use_reported_temperature_limits_ = false;
+        // Unset until a settings reply establishes the wire format this session.
+        std::optional<bool> setpoint_encoding_b_;
         static constexpr uint8_t INSTALLER_CONNECT_REPLY_MAX_LEN = 32;
         uint8_t installer_connect_reply_[INSTALLER_CONNECT_REPLY_MAX_LEN] = {};
         uint8_t installer_connect_reply_len_ = 0;

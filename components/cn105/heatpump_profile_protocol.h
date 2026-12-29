@@ -143,18 +143,32 @@ struct HeatPumpProtocol {
                                                float value, bool mode_only, bool encoding_b,
                                                float visual_min, float visual_max) {
         if (!std::isfinite(value)) return std::nullopt;
-        const auto range = mode == climate::CLIMATE_MODE_HEAT ? ranges.heat :
-                           mode == climate::CLIMATE_MODE_COOL ? ranges.cool_dry : SetpointRange{};
-        if (!range.valid()) return mode_only ? std::nullopt : std::optional<float>(value);
-
-        // Encoding A only has whole degrees from 16 to 31. Round the
-        // intersection inward so quantizing the result cannot cross a bound.
+        if (mode != climate::CLIMATE_MODE_HEAT && mode != climate::CLIMATE_MODE_COOL)
+            return mode_only ? std::nullopt : std::optional<float>(value);
+        const auto range = SetpointRanges::effective(
+            mode == climate::CLIMATE_MODE_HEAT ? ranges.heat : ranges.cool_dry, encoding_b);
         const float scale = encoding_b ? 2.0f : 1.0f;
-        const float low = std::ceil(std::max({range.min_c(), visual_min, encoding_b ? 10.0f : 16.0f}) * scale);
-        const float high = std::floor(std::min({range.max_c(), visual_max, 31.0f}) * scale);
+        const float low = std::ceil(std::max(range.min_c(), visual_min) * scale);
+        const float high = std::floor(std::min(range.max_c(), visual_max) * scale);
         if (low > high) return std::nullopt;
         if (mode_only && value * scale >= low && value * scale <= high) return std::nullopt;
-        return std::clamp(value * scale, low, high) / scale;
+        return std::clamp(std::round(value * scale), low, high) / scale;
+    }
+
+    // During debounce or a reconnect both the mode and limits may change.
+    // Update the pending value itself so the packet and optimistic state agree.
+    static void revalidate_target(wantedHeatpumpSettings& wanted, const SetpointRanges& ranges,
+                                  climate::ClimateMode mode, float retained, bool encoding_b,
+                                  float visual_min, float visual_max) {
+        const bool mode_only = wanted.temperature == -1.0f;
+        if (mode_only && !wanted.mode) return;
+        if (mode != climate::CLIMATE_MODE_HEAT && mode != climate::CLIMATE_MODE_COOL) return;
+        const auto target = limit_setpoint(ranges, mode, mode_only ? retained : wanted.temperature,
+                                           mode_only, encoding_b, visual_min, visual_max);
+        if (!target && mode_only) return;
+        wanted.temperature = target.value_or(-1.0f);
+        wanted.last_user_temperature = wanted.temperature;
+        if (mode_only) wanted.last_user_temperature_ms = static_cast<uint32_t>(wanted.lastChange);
     }
 
     static float calculate_temperature_setting(float setting, bool encoding_b, bool special_table = false) {

@@ -272,6 +272,7 @@ void CN105Climate::onHandshakeEvent(cn105::HandshakeEvent event) {
         this->scheduler_.reset_pending();
         this->profile_->reset();
         this->setpoint_ranges_ = {};
+        this->setpoint_encoding_b_.reset();
         break;
     case HandshakeEvent::INSTALLER_SKIPPED:
         ESP_LOGI(LOG_CONN_TAG, "Skipping identification (0x5B): the unit declined it earlier this boot.");

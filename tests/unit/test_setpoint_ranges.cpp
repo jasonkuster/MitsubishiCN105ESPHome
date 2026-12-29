@@ -70,27 +70,33 @@ TEST_F(SetpointRangesTest, OnlyAcceptsHeatPumpBaseIdentifyHeaders) {
 
 TEST_F(SetpointRangesTest, VisualRangeUsesOnlyEnabledModes) {
     const auto r = SetpointRanges::decode(data, 16);
-    constexpr esphome::cn105::SetpointRange defaults{160, 180};
-    EXPECT_EQ(r.visual_range(true, true, defaults).min_c(), 10);
-    EXPECT_EQ(r.visual_range(true, true, defaults).max_c(), 30);
-    EXPECT_EQ(r.visual_range(false, true, defaults).min_c(), 19);
-    EXPECT_EQ(r.visual_range(true, false, defaults).max_c(), 28);
-    EXPECT_EQ(r.visual_range(false, false, defaults).min_c(), 16);
+    EXPECT_EQ(r.visual_range(true, true, true).min_c(), 10);
+    EXPECT_EQ(r.visual_range(true, true, true).max_c(), 30);
+    EXPECT_EQ(r.visual_range(false, true, true).min_c(), 19);
+    EXPECT_EQ(r.visual_range(true, false, true).max_c(), 28);
+    EXPECT_EQ(r.visual_range(false, false, true).min_c(), 16);
 }
 
 TEST_F(SetpointRangesTest, MissingModesFallBackIndependently) {
-    constexpr esphome::cn105::SetpointRange defaults{160, 180};
     data[12] = 0;
     const auto r = SetpointRanges::decode(data, 16);
-    EXPECT_EQ(r.visual_range(true, true, defaults).min_c(), 16);
-    EXPECT_EQ(r.visual_range(true, true, defaults).max_c(), 30);
-    EXPECT_EQ(SetpointRanges{}.visual_range(true, true, defaults).max_c(), 26);
+    EXPECT_EQ(r.visual_range(true, true, true).min_c(), 16);
+    EXPECT_EQ(r.visual_range(true, true, true).max_c(), 30);
+    EXPECT_EQ(SetpointRanges{}.visual_range(true, true, true).max_c(), 26);
 }
 
 TEST_F(SetpointRangesTest, VisualRangeDoesNotExceedEncoder) {
     data[12] = 144;
     data[11] = 192;
-    const auto r = SetpointRanges::decode(data, 16).visual_range(true, true, {160, 180});
+    const auto r = SetpointRanges::decode(data, 16).visual_range(true, true, true);
     EXPECT_EQ(r.min_c(), 10);
     EXPECT_EQ(r.max_c(), 31);
+}
+
+TEST_F(SetpointRangesTest, LegacyEncoderRoundsBothBoundsInward) {
+    data[13] = 183;  // 27.5 C
+    const auto r = SetpointRanges::decode(data, 16);
+    EXPECT_EQ(r.visual_range(true, false, false).min_c(), 16);
+    EXPECT_EQ(r.visual_range(true, false, false).max_c(), 27);
+    EXPECT_EQ(r.visual_range(true, false, true).max_c(), 27.5f);
 }

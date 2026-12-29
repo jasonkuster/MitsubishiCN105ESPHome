@@ -193,9 +193,11 @@ TEST(ReportedLimits, OnlyAddsATargetWhenModeChangeRequiresIt) {
     EXPECT_FALSE(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, NAN, true, true, 10, 31));
 }
 
-TEST(ReportedLimits, MissingLimitsPreserveExistingBehavior) {
-    EXPECT_EQ(HeatPumpProtocol::limit_setpoint({}, CLIMATE_MODE_COOL, 15, false, true, 10, 31), 15);
-    EXPECT_FALSE(HeatPumpProtocol::limit_setpoint({}, CLIMATE_MODE_COOL, 15, true, true, 10, 31));
+TEST(ReportedLimits, MissingLimitsUseIndependentDefaults) {
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint({}, CLIMATE_MODE_COOL, 15, false, true, 10, 31), 16);
+    const SetpointRanges heat_only{{}, ranges.heat, {}};
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(heat_only, CLIMATE_MODE_COOL, 10, true, true, 10, 28), 16);
+    EXPECT_EQ(HeatPumpProtocol::limit_setpoint(heat_only, CLIMATE_MODE_COOL, 28, false, true, 10, 28), 26);
     EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_DRY, 15, false, true, 10, 31), 15);
 }
 
@@ -204,5 +206,36 @@ TEST(ReportedLimits, IntersectsVisualAndEncodingBounds) {
     EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 10, false, true, 17.2f, 27), 17.5f);
     EXPECT_EQ(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_HEAT, 30, false, false, 10, 25.5f), 25);
     EXPECT_FALSE(HeatPumpProtocol::limit_setpoint(ranges, CLIMATE_MODE_COOL, 15, false, true, 10, 18));
+}
+
+TEST(ReportedLimits, RechecksQueuedTargetBeforeEncoding) {
+    for (bool encoding_b : {true, false}) {
+        wantedHeatpumpSettings wanted{};
+        wanted.mode = "HEAT";
+        wanted.temperature = 30;
+        HeatPumpProtocol::revalidate_target(wanted, ranges, CLIMATE_MODE_HEAT, 20.5f, encoding_b, 10, 30);
+        EXPECT_EQ(wanted.temperature, 28);
+        EXPECT_EQ(wanted.last_user_temperature, 28);
+        uint8_t packet[PACKET_LEN]{};
+        HeatPumpProtocol::encode_control(packet, wanted, {}, encoding_b, false, false, false);
+        EXPECT_TRUE(packet[6] & CONTROL_PACKET_1[2]);
+        if (encoding_b) EXPECT_EQ(packet[19], 184);
+        else EXPECT_EQ(packet[10], TEMP[3]);
+    }
+}
+
+TEST(ReportedLimits, RechecksModeChangesWithoutAddingTargetsToFanCommands) {
+    wantedHeatpumpSettings wanted{};
+    wanted.temperature = -1;
+    wanted.fan = "AUTO";
+    HeatPumpProtocol::revalidate_target(wanted, ranges, CLIMATE_MODE_COOL, 13, true, 10, 30);
+    EXPECT_EQ(wanted.temperature, -1);
+    wanted.mode = "COOL";
+    wanted.lastChange = 1234;
+    HeatPumpProtocol::revalidate_target(wanted, ranges, CLIMATE_MODE_COOL, 13, true, 10, 30);
+    EXPECT_EQ(wanted.temperature, 19);
+    EXPECT_EQ(wanted.last_user_temperature_ms, 1234u);
+    HeatPumpProtocol::revalidate_target(wanted, ranges, CLIMATE_MODE_COOL, 13, true, 10, 18);
+    EXPECT_EQ(wanted.temperature, -1);
 }
 }  // namespace

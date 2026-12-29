@@ -91,7 +91,15 @@ void CN105Climate::loop() {
 
     if (!this->processInput()) {                                            // if we don't get any input: no read op
         if (can_talk_to_hp) {
-            if ((this->wantedSettings.hasChanged) && (!this->loopCycle.isCycleRunning()) && bus_idle) {
+            // Permit the initial settings poll before transmitting a queued
+            // temperature. Never delay power-off or unrelated fan commands.
+            const bool await_encoding = this->use_reported_temperature_limits_ &&
+                !this->setpoint_encoding_b_.has_value() &&
+                (this->mode == climate::CLIMATE_MODE_HEAT || this->mode == climate::CLIMATE_MODE_COOL) &&
+                (this->wantedSettings.temperature != -1.0f || this->wantedSettings.mode != nullptr) &&
+                !cn105_protocol::is_wanted_settings_expired(static_cast<uint32_t>(this->wantedSettings.lastChange),
+                    CUSTOM_MILLIS, WANTED_SETTINGS_MAX_AGE_MS + this->debounce_delay_);
+            if (this->wantedSettings.hasChanged && !await_encoding && !this->loopCycle.isCycleRunning() && bus_idle) {
                 this->checkPendingWantedSettings();
             } else if ((this->wantedRunStates.hasChanged) && (!this->loopCycle.isCycleRunning()) && bus_idle) {
                 this->checkPendingWantedRunStates();

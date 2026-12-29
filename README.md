@@ -284,16 +284,24 @@ If you already use `installer_mode: true`, only the second option is needed.
 Enforcement is off by default. It requires single setpoints, standard Celsius
 encoding and the normal setpoint table. Home Assistant can display Fahrenheit.
 
-The shared thermostat range covers the reported limits of the enabled Heat
-and Cool modes. Each missing mode falls back to the driver defaults. Explicit
-`visual` overrides still apply. Clients that fetch the range before identification
-finishes may need to reconnect to see the updated limits.
+The shared thermostat range covers the enabled Heat and Cool modes. Each
+missing or invalid pair falls back independently to 16–26 °C. For example,
+a reported Heat minimum of 10 °C does not lower the Cool minimum if the
+unit omitted its cooling limits. Legacy whole-degree units are limited to
+16–31 °C even if the reported range is wider.
 
-For a valid reported range the driver intersects the active mode's bounds
-with the visual and encoding limits. A mode change alone adds a target only
-if the retained value is outside that intersection. If there is no overlap, the
-temperature field is omitted. With no valid pair for a mode, the existing
-encoding rules apply. Auto, Dry and fan commands keep their existing behavior.
+For Heat and Cool, the driver checks each target against the active mode,
+encoder and configured visual bounds before sending it. A mode change alone
+adds a target only if the retained value is outside those bounds. With no
+overlap the temperature field is omitted. Auto and Dry retain their existing
+encoding rules.
+
+With enforcement enabled, the component skips the default Wi-Fi wait and
+starts the handshake as soon as possible. Explicit `wifi_wait_timeout` and
+`connection_bootstrap_delay` settings still apply. Queued Heat and Cool
+commands wait for the first settings read to determine the encoding and
+remain subject to the usual command expiry. If a client cached the range
+before identification or that first read, reconnect it to refresh the range.
 
 > [!NOTE]
 > **Behaviour change for existing `installer_mode` users.** Earlier versions sent `0x5B` *instead of* `0x5A`, and went back to `0x5A` if the unit did not answer within 10 s. The component now always sends `0x5A` first and uses `0x5B` only as an upgrade, with a 5 s fallback. A unit that ignores `0x5B` therefore ends up on a working standard session without a reconnect. It is not yet documented which units need `0x5B` to follow `0x5A` rather than replace it. If `installer_mode` worked for you before and no longer does, please open an issue with your model and the `CN105_CONN` logs (set `CN105_CONN: DEBUG`).

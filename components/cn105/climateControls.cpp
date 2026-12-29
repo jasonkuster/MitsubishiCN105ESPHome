@@ -205,7 +205,8 @@ climate::ClimateTraits CN105Climate::traits() {
     const auto bounds = this->setpoint_ranges_.visual_range(
         traits_.supports_mode(climate::CLIMATE_MODE_HEAT),
         traits_.supports_mode(climate::CLIMATE_MODE_COOL),
-        {128 + 2 * ESPMHP_MIN_TEMPERATURE, 128 + 2 * ESPMHP_MAX_TEMPERATURE});
+        this->setpoint_encoding_b_.value_or(true));
+    if (this->setpoint_encoding_b_ == false) result.set_visual_target_temperature_step(1.0f);
     result.set_visual_min_temperature(bounds.min_c());
     result.set_visual_max_temperature(bounds.max_c());
     return result;

@@ -65,6 +65,8 @@ void HeatPumpProfile::decode_settings() {
     ESP_LOGD("Decoder", "[Mode  : %s]", receivedSettings.mode);
 
     receivedSettings.temperature = this->decodeSettingsTemperature(hp_.data);
+    if (hp_.use_reported_temperature_limits_)
+        hp_.setpoint_encoding_b_ = use_temperature_encoding_b_;
 
     ESP_LOGD("Decoder", "[Temp °C: %f]", receivedSettings.temperature);
 
@@ -492,6 +494,12 @@ bool HeatPumpProfile::shouldIgnoreIncomingVane(const heatpumpSettings& settings)
 }
 
 void HeatPumpProfile::encode_control(uint8_t* packet) {
+    if (hp_.use_reported_temperature_limits_) {
+        const auto traits = hp_.get_traits();
+        HeatPumpProtocol::revalidate_target(hp_.wantedSettings, hp_.setpoint_ranges_, hp_.mode,
+            hp_.getTargetTemperature(), use_temperature_encoding_b_,
+            traits.get_visual_min_temperature(), traits.get_visual_max_temperature());
+    }
     HeatPumpProtocol::encode_control(packet, hp_.wantedSettings, hp_.currentSettings, this->use_temperature_encoding_b_,
         hp_.use_msz_a24na_setpoint_table_, this->wide_vane_adjust_,
         hp_.vane_type_ == CN105Climate::VaneType::SPLIT_HORIZONTAL);
@@ -576,40 +584,18 @@ void HeatPumpProfile::control_mode() {
 
 bool HeatPumpProfile::process_temperature_change(const esphome::climate::ClimateCall& call) {
     // controlDelegate has already applied any mode in this same call.
-    if (hp_.use_reported_temperature_limits_ &&
+    std::optional<float> target;
+    if (call.get_target_temperature()) target = *call.get_target_temperature();
+    if (hp_.use_reported_temperature_limits_ && hp_.setpoint_encoding_b_.has_value() &&
         (hp_.mode == climate::CLIMATE_MODE_HEAT || hp_.mode == climate::CLIMATE_MODE_COOL)) {
-        const auto requested = call.get_target_temperature();
-        if (!requested && !call.get_mode()) return false;
+        if (!target && !call.get_mode()) return false;
         const auto traits = hp_.get_traits();
-        const auto target = HeatPumpProtocol::limit_setpoint(
-            hp_.setpoint_ranges_, hp_.mode, requested.value_or(hp_.getTargetTemperature()),
-            !requested, use_temperature_encoding_b_, traits.get_visual_min_temperature(),
+        target = HeatPumpProtocol::limit_setpoint(
+            hp_.setpoint_ranges_, hp_.mode, target.value_or(hp_.getTargetTemperature()),
+            !target, use_temperature_encoding_b_, traits.get_visual_min_temperature(),
             traits.get_visual_max_temperature());
-        if (!target) return false;
-        hp_.setTargetTemperature(*target);
-        this->control_temperature();
-        return true;
     }
-    // Vérifier si une température est fournie selon les traits
-    // En modes AUTO/DRY, accepter aussi target_temperature même en dual setpoint
-    bool tempHasValue = (call.get_target_temperature_low().has_value() ||
-        call.get_target_temperature_high().has_value() || call.get_target_temperature().has_value());
-    /*
-    bool tempHasValue = cn105_traits_requires_two_point(hp_.traits_) ?
-        (
-            call.get_target_temperature_low().has_value() ||
-            call.get_target_temperature_high().has_value() ||
-            ((hp_.mode == climate::CLIMATE_MODE_AUTO || hp_.mode == climate::CLIMATE_MODE_DRY) &&
-                call.get_target_temperature().has_value())
-            ) :
-        call.get_target_temperature().has_value();
-    */
-
-    if (!tempHasValue) {
-        return false;
-    } else {
-        ESP_LOGD("control", "A temperature setpoint value has been provided...");
-    }
+    if (!target && !call.get_target_temperature_low() && !call.get_target_temperature_high()) return false;
 
     float temp_low = NAN;
     float temp_high = NAN;
@@ -620,8 +606,8 @@ bool HeatPumpProfile::process_temperature_change(const esphome::climate::Climate
     if (call.get_target_temperature_high().has_value()) {
         temp_high = hp_.fahrenheitSupport_.normalizeUiTemperatureToHeatpumpTemperature(*call.get_target_temperature_high());
     }
-    if (call.get_target_temperature().has_value()) {
-        temp_single = hp_.fahrenheitSupport_.normalizeUiTemperatureToHeatpumpTemperature(*call.get_target_temperature());
+    if (target.has_value()) {
+        temp_single = hp_.fahrenheitSupport_.normalizeUiTemperatureToHeatpumpTemperature(*target);
     }
 
     if (cn105_traits_requires_two_point(hp_.traits_)) {
@@ -632,13 +618,13 @@ bool HeatPumpProfile::process_temperature_change(const esphome::climate::Climate
             this->handleDualSetpointLowOnly(temp_low);
         } else if (call.get_target_temperature_high().has_value()) {
             this->handleDualSetpointHighOnly(temp_high);
-        } else if (call.get_target_temperature().has_value() &&
+        } else if (target.has_value() &&
             (hp_.mode == climate::CLIMATE_MODE_AUTO || hp_.mode == climate::CLIMATE_MODE_DRY)) {
             this->handleSingleTargetInAutoOrDry(temp_single);
         }
     } else {
         ESP_LOGD("control", "Processing without dual setpoint support...");
-        if (call.get_target_temperature().has_value()) {
+        if (target.has_value()) {
             hp_.setTargetTemperature(temp_single);
             ESP_LOGI("control", "Setting heatpump setpoint : %.1f", hp_.getTargetTemperature());
         }
@@ -738,7 +724,14 @@ void HeatPumpProfile::control_temperature() {
         break;
     }
 
-    setting = hp_.calculateTemperatureSetting(setting);
+    // Until the first poll, preserve the full half-degree range. The packet
+    // encoder rechecks pending targets against the actual session encoding.
+    if (hp_.use_reported_temperature_limits_ && !hp_.setpoint_encoding_b_.has_value() &&
+        (hp_.mode == climate::CLIMATE_MODE_HEAT || hp_.mode == climate::CLIMATE_MODE_COOL)) {
+        setting = HeatPumpProtocol::calculate_temperature_setting(setting, true);
+    } else {
+        setting = hp_.calculateTemperatureSetting(setting);
+    }
     hp_.wantedSettings.temperature = setting;
     // Track last user temperature command: this persists across resetSettings()
     // so we can apply a grace window before accepting PAC-reported setpoints.
